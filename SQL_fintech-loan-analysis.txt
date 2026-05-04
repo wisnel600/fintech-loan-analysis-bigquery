@@ -1,0 +1,117 @@
+
+1. Exploration
+
+-- Explore loan table structure
+SELECT *
+FROM fintech.loan
+LIMIT 100;
+
+-- Identify key variables
+SELECT 
+  loan_id,
+  loan_amount,
+  issue_year,
+  int_rate
+FROM fintech.loan
+LIMIT 100;
+
+2. Data_ingestion
+-- Load external CSV file (state to region mapping)
+LOAD DATA OVERWRITE fintech.state_region
+(
+  state STRING,
+  subregion STRING,
+  region STRING
+)
+FROM FILES (
+  format = 'CSV',
+  uris = ['gs://sureskills-lab-dev/future-workforce/da-capstone/temp_35_us/state_region_mapping/state_region_*.csv']
+);
+
+
+3. Transformation
+-- Join loan data with region data
+SELECT
+  lo.loan_id,
+  lo.loan_amount,
+  sr.region
+FROM fintech.loan lo
+INNER JOIN fintech.state_region sr
+ON lo.state = sr.state;
+
+
+4. CTAS
+-- Create a new table with loan and region information
+CREATE OR REPLACE TABLE fintech.loan_with_region AS
+SELECT
+  lo.loan_id,
+  lo.loan_amount,
+  sr.region
+FROM fintech.loan lo
+INNER JOIN fintech.state_region sr
+ON lo.state = sr.state;
+
+
+5. Cleaning
+-- Extract loan purposes
+SELECT loan_id, application.purpose
+FROM fintech.loan;
+
+-- Create table with distinct loan purposes (deduplication)
+CREATE TABLE fintech.loan_purposes AS
+SELECT DISTINCT application.purpose
+FROM fintech.loan;
+
+
+6. Aggregation
+-- Total loan amount by year
+SELECT 
+  issue_year, 
+  SUM(loan_amount) AS total_amount
+FROM fintech.loan
+GROUP BY issue_year
+ORDER BY issue_year;
+
+-- Create table: total loan amount by year
+CREATE OR REPLACE TABLE fintech.loan_amount_by_year AS
+SELECT 
+  issue_year, 
+  SUM(loan_amount) AS total_amount
+FROM fintech.loan
+GROUP BY issue_year;
+
+-- Loan count by year
+CREATE OR REPLACE TABLE fintech.loan_count_by_year AS
+SELECT 
+  issue_year, 
+  COUNT(loan_id) AS loan_count
+FROM fintech.loan
+GROUP BY issue_year
+ORDER BY issue_year;
+
+
+7. Business_queries
+-- Top regions by number of loans
+SELECT 
+  region,
+  COUNT(loan_id) AS total_loans
+FROM fintech.loan_with_region
+GROUP BY region
+ORDER BY total_loans DESC;
+
+-- Loan distribution by purpose
+SELECT 
+  application.purpose,
+  COUNT(*) AS total_loans
+FROM fintech.loan
+GROUP BY application.purpose
+ORDER BY total_loans DESC;
+
+-- Average loan amount by region
+SELECT 
+  region,
+  AVG(loan_amount) AS avg_loan_amount
+FROM fintech.loan_with_region
+GROUP BY region
+ORDER BY avg_loan_amount DESC;
+
